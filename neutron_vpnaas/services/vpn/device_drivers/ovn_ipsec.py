@@ -293,7 +293,8 @@ class OvnIPsecDriver(ipsec.IPsecDriver):
     def destroy_router(self, process_id):
         pass
 
-    def _update_nat(self, vpnservice, func):
+    def remove_nat_rules(self, router_id):
+        # No NAT rules inside the VPN namespace in the OVN driver.
         pass
 
     def _update_route(self, vpnservice, network_details):
