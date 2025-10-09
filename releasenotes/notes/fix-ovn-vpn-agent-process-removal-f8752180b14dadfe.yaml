@@ -1,0 +1,5 @@
+---
+fixes:
+  - |
+    The ovn-vpn-agent now correctly deletes all related objects
+    when a vpn service is removed.
