@@ -41,8 +41,8 @@ from oslo_db import exception as db_exc
 from oslo_utils import uuidutils
 import webob.exc
 
+from neutron_vpnaas.db.models import vpn as vpn_models
 from neutron_vpnaas.db.vpn import vpn_db
-from neutron_vpnaas.db.vpn import vpn_models
 from neutron_vpnaas.services.vpn.common import constants
 from neutron_vpnaas.services.vpn import plugin as vpn_plugin
 from neutron_vpnaas.tests import base

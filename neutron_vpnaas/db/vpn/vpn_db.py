@@ -34,7 +34,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import exc
 
 
-from neutron_vpnaas.db.vpn import vpn_models
+from neutron_vpnaas.db.models import vpn as vpn_models
 from neutron_vpnaas.db.vpn import vpn_validator
 from neutron_vpnaas.extensions import vpn_endpoint_groups
 from neutron_vpnaas.extensions import vpnaas

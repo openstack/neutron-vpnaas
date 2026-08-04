@@ -33,9 +33,10 @@ from oslo_config import cfg
 from oslo_db import exception as o_exc
 from oslo_log import log as logging
 
-from neutron_vpnaas.db.vpn import vpn_agentschedulers_db as agent_db
+from neutron_vpnaas.conf.db import vpn_agentschedulers_db as vpn_as_db_conf
+from neutron_vpnaas.db.models import vpn as vpn_models
+from neutron_vpnaas.db.models import vpn_agentscheduler as agent_model
 from neutron_vpnaas.db.vpn.vpn_ext_gw_db import RouterIsNotVPNExternal
-from neutron_vpnaas.db.vpn import vpn_models
 from neutron_vpnaas.extensions import vpnaas
 from neutron_vpnaas.services.vpn.common import topics
 from neutron_vpnaas.services.vpn.service_drivers import base_ipsec
@@ -54,6 +55,9 @@ VPN_TRANSIT_LIP = '169.254.0.1'
 VPN_TRANSIT_RIP = '169.254.0.2'
 VPN_TRANSIT_CIDR = '169.254.0.0/28'
 HIDDEN_PROJECT_ID = ''
+
+
+vpn_as_db_conf.register_db_vpn_agentschedulers_opts()
 
 
 class IPsecVpnOvnDriverCallBack(base_ipsec.IPsecVpnDriverCallBack):
@@ -104,11 +108,11 @@ class IPsecVpnOvnDriverCallBack(base_ipsec.IPsecVpnDriverCallBack):
 
         query = context.session.query(vpn_models.VPNService)
         query = query.join(vpn_models.IPsecSiteConnection)
-        query = query.join(agent_db.RouterVPNAgentBinding,
-                           agent_db.RouterVPNAgentBinding.router_id ==
+        query = query.join(agent_model.RouterVPNAgentBinding,
+                           agent_model.RouterVPNAgentBinding.router_id ==
                            vpn_models.VPNService.router_id)
         query = query.filter(
-            agent_db.RouterVPNAgentBinding.vpn_agent_id == agent['id'])
+            agent_model.RouterVPNAgentBinding.vpn_agent_id == agent['id'])
         return query
 
 

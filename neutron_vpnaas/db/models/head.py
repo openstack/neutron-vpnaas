@@ -23,9 +23,9 @@ Based on this comparison database can be healed with healing migration.
 
 from neutron.db.migration.models import head
 
-from neutron_vpnaas.db.vpn import vpn_agentschedulers_db  # noqa
-from neutron_vpnaas.db.vpn import vpn_db  # noqa
-from neutron_vpnaas.db.vpn import vpn_ext_gw_db  # noqa
+from neutron_vpnaas.db.models import vpn_agentscheduler  # noqa
+from neutron_vpnaas.db.models import vpn  # noqa
+from neutron_vpnaas.db.models import vpn_ext_gw  # noqa
 
 
 def get_metadata():

@@ -17,17 +17,16 @@
 from neutron.extensions import router_availability_zone as router_az
 from neutron_lib import context as ncontext
 from neutron_lib.db import api as db_api
-from neutron_lib.db import model_base
 from neutron_lib.plugins import constants as plugin_const
 from neutron_lib.plugins import directory
 from oslo_db import exception as db_exc
 from oslo_log import log as logging
 import oslo_messaging
-import sqlalchemy as sa
 from sqlalchemy import func
 
 from neutron_vpnaas.conf.db import vpn_agentschedulers_db as vpn_scheduler_conf
-from neutron_vpnaas.db.vpn import vpn_models
+from neutron_vpnaas.db.models import vpn as vpn_models
+from neutron_vpnaas.db.models import vpn_agentscheduler as agentsch_model
 from neutron_vpnaas.extensions import vpn_agentschedulers
 from neutron_vpnaas.services.vpn.common.constants import AGENT_TYPE_VPN
 
@@ -36,17 +35,6 @@ LOG = logging.getLogger(__name__)
 
 VPN_AGENTS_SCHEDULER_OPTS = vpn_scheduler_conf.VPN_AGENTS_SCHEDULER_OPTS
 vpn_scheduler_conf.register_db_vpn_agentschedulers_opts()
-
-
-class RouterVPNAgentBinding(model_base.BASEV2):
-    """Represents binding between neutron routers and VPN agents."""
-
-    router_id = sa.Column(sa.String(36),
-                          sa.ForeignKey("routers.id", ondelete='CASCADE'),
-                          primary_key=True,
-                          unique=True,
-                          nullable=False)
-    vpn_agent_id = sa.Column(sa.String(36), primary_key=True, nullable=False)
 
 
 class VPNAgentSchedulerDbMixin(
@@ -111,9 +99,10 @@ class VPNAgentSchedulerDbMixin(
             return []
         vpn_agent_ids = [vpn_agent['id'] for vpn_agent in vpn_agents]
 
-        query = context.session.query(RouterVPNAgentBinding)
+        query = context.session.query(agentsch_model.RouterVPNAgentBinding)
         query = query.filter(
-            RouterVPNAgentBinding.vpn_agent_id.in_(vpn_agent_ids))
+            agentsch_model.RouterVPNAgentBinding.vpn_agent_id.in_(
+                vpn_agent_ids))
         return query.all()
 
     def validate_agent_router_combination(self, context, agent, router):
@@ -135,7 +124,7 @@ class VPNAgentSchedulerDbMixin(
         """
         router_id = router['id']
         agent_id = agent['id']
-        query = context.session.query(RouterVPNAgentBinding)
+        query = context.session.query(agentsch_model.RouterVPNAgentBinding)
         bindings = query.filter_by(router_id=router_id).all()
         if not bindings:
             return True
@@ -152,7 +141,7 @@ class VPNAgentSchedulerDbMixin(
         """Create router to VPN agent binding."""
         try:
             with db_api.CONTEXT_WRITER.using(context):
-                binding = RouterVPNAgentBinding()
+                binding = agentsch_model.RouterVPNAgentBinding()
                 binding.vpn_agent_id = agent_id
                 binding.router_id = router_id
                 context.session.add(binding)
@@ -218,10 +207,11 @@ class VPNAgentSchedulerDbMixin(
 
     def _unbind_router(self, context, router_id, agent_id):
         with db_api.CONTEXT_WRITER.using(context):
-            query = context.session.query(RouterVPNAgentBinding)
+            query = context.session.query(
+                agentsch_model.RouterVPNAgentBinding)
             query = query.filter(
-                RouterVPNAgentBinding.router_id == router_id,
-                RouterVPNAgentBinding.vpn_agent_id == agent_id)
+                agentsch_model.RouterVPNAgentBinding.router_id == router_id,
+                agentsch_model.RouterVPNAgentBinding.vpn_agent_id == agent_id)
             return query.delete()
 
     def reschedule_router(self, context, router_id, cur_agent):
@@ -272,8 +262,10 @@ class VPNAgentSchedulerDbMixin(
 
     @db_api.CONTEXT_READER
     def list_routers_on_vpn_agent(self, context, agent_id):
-        query = context.session.query(RouterVPNAgentBinding.router_id)
-        query = query.filter(RouterVPNAgentBinding.vpn_agent_id == agent_id)
+        query = context.session.query(
+            agentsch_model.RouterVPNAgentBinding.router_id)
+        query = query.filter(
+            agentsch_model.RouterVPNAgentBinding.vpn_agent_id == agent_id)
 
         router_ids = [item[0] for item in query]
         if router_ids:
@@ -289,8 +281,9 @@ class VPNAgentSchedulerDbMixin(
     def get_vpn_agents_hosting_routers(self, context, router_ids, active=None):
         if not router_ids:
             return []
-        query = context.session.query(RouterVPNAgentBinding)
-        query = query.filter(RouterVPNAgentBinding.router_id.in_(router_ids))
+        query = context.session.query(agentsch_model.RouterVPNAgentBinding)
+        query = query.filter(
+            agentsch_model.RouterVPNAgentBinding.router_id.in_(router_ids))
 
         filters = {'id': [binding.vpn_agent_id for binding in query]}
         vpn_agents = self.core_plugin.get_agents(context, filters=filters)
@@ -325,10 +318,11 @@ class VPNAgentSchedulerDbMixin(
     def get_unscheduled_vpn_routers(self, context, router_ids=None):
         """Get IDs of routers which have unscheduled VPN services."""
         query = context.session.query(vpn_models.VPNService.router_id)
-        query = query.outerjoin(
-            RouterVPNAgentBinding,
-            vpn_models.VPNService.router_id == RouterVPNAgentBinding.router_id)
-        query = query.filter(RouterVPNAgentBinding.vpn_agent_id.is_(None))
+        query = query.outerjoin(agentsch_model.RouterVPNAgentBinding,
+            vpn_models.VPNService.router_id ==
+            agentsch_model.RouterVPNAgentBinding.router_id)
+        query = query.filter(
+            agentsch_model.RouterVPNAgentBinding.vpn_agent_id.is_(None))
         if router_ids:
             query = query.filter(
                 vpn_models.VPNService.router_id.in_(router_ids))
@@ -355,12 +349,16 @@ class VPNAgentSchedulerDbMixin(
         """Return VPN agent with the least number of routers."""
         if not agent_ids:
             return None
+        router_id = agentsch_model.RouterVPNAgentBinding.router_id
         query = context.session.query(
-            RouterVPNAgentBinding.vpn_agent_id,
-            func.count(RouterVPNAgentBinding.router_id).label('count'))
-        query = query.group_by(RouterVPNAgentBinding.vpn_agent_id)
+            agentsch_model.RouterVPNAgentBinding.vpn_agent_id,
+            func.count(router_id).label('count'))
+        query = query.group_by(
+            agentsch_model.RouterVPNAgentBinding.vpn_agent_id)
         query = query.order_by('count')
-        query = query.filter(RouterVPNAgentBinding.vpn_agent_id.in_(agent_ids))
+        query = query.filter(
+            agentsch_model.RouterVPNAgentBinding.vpn_agent_id.in_(
+                agent_ids))
         used_agent_ids = [agent_id for agent_id, _ in query.all()]
         unused_agent_ids = set(agent_ids) - set(used_agent_ids)
         if unused_agent_ids:
