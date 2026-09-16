@@ -18,6 +18,7 @@ from unittest import mock
 
 from neutron.agent.l3 import agent as neutron_l3_agent
 from neutron.agent.l3 import legacy_router
+from neutron.conf.agent import common as agent_config
 from neutron.conf.agent.l3 import config as l3_config
 from neutron.tests.functional import base
 from neutron_lib import constants
@@ -115,6 +116,7 @@ class TestStrongSwanDeviceDriver(base.BaseSudoTestCase):
         self.conf.register_opts(ipsec.ipsec_opts, 'ipsec')
         self.conf.register_opts(strongswan_ipsec.strongswan_opts,
                                 'strongswan')
+        agent_config.register_agent_state_opts_helper(self.conf)
         self.conf.set_override('state_path', '/tmp')
 
         ri_kwargs = {'router': {'id': FAKE_ROUTER_ID},

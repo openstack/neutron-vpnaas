@@ -17,7 +17,6 @@ import os
 import time
 import warnings
 
-from neutron.agent.linux import ip_lib
 from neutron.agent.linux import utils
 from neutron_lib import constants
 from neutron_lib.utils import file as file_utils
@@ -27,6 +26,7 @@ from oslo_utils import fileutils
 
 from neutron_vpnaas._i18n import _
 from neutron_vpnaas.conf.services.vpn import strongswan as strongswan_conf
+from neutron_vpnaas.services.vpn.common import ipsec_utils
 from neutron_vpnaas.services.vpn.device_drivers import ipsec
 
 LOG = logging.getLogger(__name__)
@@ -107,13 +107,11 @@ class StrongSwanProcess(ipsec.BaseSwanProcess):
         }
         self.DIALECT_MAP.update(dialect_map_update)
         self._strongswan_piddir = self._get_strongswan_piddir()
-        self._rootwrap_cfg = self._get_rootwrap_config()
         LOG.debug("strongswan piddir is '%s'", (self._strongswan_piddir))
         super().__init__(conf, process_id, vpnservice, namespace)
 
     def _get_strongswan_piddir(self):
-        return utils.execute(
-            cmd=[self.binary, "--piddir"], run_as_root=True).strip()
+        return ipsec_utils.get_piddir()
 
     def _check_status_line(self, line):
         """Parse a line and search for status information.
@@ -132,18 +130,15 @@ class StrongSwanProcess(ipsec.BaseSwanProcess):
     def _execute(self, cmd, check_exit_code=True, extra_ok_codes=None):
         """Execute command on namespace.
 
-        This execute is wrapped by namespace wrapper.
-        The namespace wrapper will bind /etc/ and /var/run
+        The per-router config directories are bind-mounted over /etc and the
+        strongswan piddir inside the namespace prior to running ipsec.
         """
-        ip_wrapper = ip_lib.IPWrapper(namespace=self.namespace)
-        ns_wrapper = self.get_ns_wrapper()
-        return ip_wrapper.netns.execute(
-            [ns_wrapper,
-             '--mount_paths=/etc:{}/etc,{}:{}/var/run'.format(
-                 self.config_dir, self._strongswan_piddir, self.config_dir),
-             ('--rootwrap_config=%s' % self._rootwrap_cfg
-                 if self._rootwrap_cfg else ''),
-             '--cmd=%s' % ','.join(cmd)],
+        mount_paths = {
+            '/etc': os.path.join(self.config_dir, 'etc'),
+            self._strongswan_piddir: os.path.join(self.config_dir, 'var/run'),
+        }
+        return ipsec_utils.execute(
+            self.namespace, mount_paths, cmd,
             check_exit_code=check_exit_code,
             extra_ok_codes=extra_ok_codes)
 
@@ -200,6 +195,29 @@ class StrongSwanProcess(ipsec.BaseSwanProcess):
         """
         self._execute([self.binary, 'reload'])
 
+    def _wait_for_charon_ready(self, timeout=10):
+        """Wait for the charon daemon to accept stroke commands.
+
+        'ipsec start' returns before the starter forks and initializes
+        charon; the stroke control socket ('/var/run/charon.ctl') only
+        appears when charon is up. Poll 'ipsec rereadsecrets', that
+        needs the same socket, until it succeeds or the timeout
+        expires.
+
+        :param timeout: Maximum seconds to wait.
+        :raises RuntimeError: If charon does not become ready within
+            timeout.
+        """
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                self._execute([self.binary, 'rereadsecrets'])
+                return
+            except RuntimeError:
+                time.sleep(0.5)
+        raise RuntimeError(
+            _('charon did not become ready within %ds') % timeout)
+
     def start(self):
         """Start the process for only auto=route mode now.
 
@@ -209,6 +227,7 @@ class StrongSwanProcess(ipsec.BaseSwanProcess):
         if not self.namespace:
             return
         self._execute([self.binary, 'start'])
+        self._wait_for_charon_ready()
         # initiate ipsec connection
         for ipsec_site_conn in self.vpnservice['ipsec_site_connections']:
             self._execute([self.binary, 'stroke', 'up-nb',
@@ -335,7 +354,6 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
         super().__init__(conf, process_id, vpnservice, namespace)
         self._swanctl_config_dir = os.path.join(self.etc_dir, 'swanctl')
         self._strongswan_piddir = self._get_strongswan_piddir()
-        self._rootwrap_cfg = self._get_rootwrap_config()
         LOG.debug("swanctl config dir is '%s'", self._swanctl_config_dir)
 
     def _get_strongswan_piddir(self):
@@ -387,18 +405,15 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
     def _execute(self, cmd, check_exit_code=True, extra_ok_codes=None):
         """Execute command on namespace.
 
-        This execute is wrapped by namespace wrapper.
-        The namespace wrapper will bind /etc/ and /var/run
+        The per-router config directories are bind-mounted over /etc and the
+        strongswan piddir inside the namespace prior to running swanctl.
         """
-        ip_wrapper = ip_lib.IPWrapper(namespace=self.namespace)
-        ns_wrapper = self.get_ns_wrapper()
-        return ip_wrapper.netns.execute(
-            [ns_wrapper,
-             '--mount_paths=/etc:{}/etc,{}:{}/var/run'.format(
-                 self.config_dir, self._strongswan_piddir, self.config_dir),
-             ('--rootwrap_config=%s' % self._rootwrap_cfg
-                 if self._rootwrap_cfg else ''),
-             '--cmd=%s' % ','.join(cmd)],
+        mount_paths = {
+            '/etc': os.path.join(self.config_dir, 'etc'),
+            self._strongswan_piddir: os.path.join(self.config_dir, 'var/run'),
+        }
+        return ipsec_utils.execute(
+            self.namespace, mount_paths, cmd,
             check_exit_code=check_exit_code,
             extra_ok_codes=extra_ok_codes)
 

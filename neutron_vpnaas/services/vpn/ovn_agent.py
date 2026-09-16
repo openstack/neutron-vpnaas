@@ -24,6 +24,7 @@ from oslo_service import service
 
 from neutron_vpnaas.agent.ovn.vpn import agent
 from neutron_vpnaas.conf.agent import ovn_agent as ovn_agent_conf
+from neutron_vpnaas import privileged  # noqa: register privsep context
 
 LOG = logging.getLogger(__name__)
 

@@ -17,7 +17,6 @@ import base64
 import copy
 import os
 import re
-import sys
 import typing as ty
 
 import jinja2
@@ -30,7 +29,6 @@ from neutron_lib.plugins import utils as plugin_utils
 from neutron_lib import rpc as n_rpc
 from neutron_lib.utils import file as file_utils
 from oslo_concurrency import lockutils
-from oslo_config import cfg
 from oslo_log import helpers as log_helpers
 from oslo_log import log as logging
 import oslo_messaging
@@ -126,8 +124,6 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
         "v2": "insist",
         "v1": "never"
     }
-
-    NS_WRAPPER = 'neutron-vpn-netns-wrapper'
 
     STATUS_DICT = {
         'erouted': constants.ACTIVE,
@@ -226,18 +222,6 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
             psk = encodeutils.safe_decode(encoded_psk, incoming='utf_8')
             ipsec_site_conn['psk'] = PSK_BASE64_PREFIX + psk
 
-    def get_ns_wrapper(self):
-        """
-        Check if we're inside a virtualenv. If we are, then we should
-        respect this and launch wrapper from venv as well.
-        """
-        if (hasattr(sys, 'real_prefix') or
-            (hasattr(sys, 'base_prefix') and sys.base_prefix != sys.prefix)):
-            ns_wrapper = os.path.join(sys.prefix, "bin/", self.NS_WRAPPER)
-        else:
-            ns_wrapper = self.NS_WRAPPER
-        return ns_wrapper
-
     def update_vpnservice(self, vpnservice):
         self.vpnservice = vpnservice
         self.translate_dialect()
@@ -288,13 +272,6 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
         return template.render(
             {'vpnservice': vpnservice,
              'state_path': self.conf.state_path})
-
-    def _get_rootwrap_config(self):
-        if 'neutron-rootwrap' in cfg.CONF.AGENT.root_helper:
-            rh_tokens = cfg.CONF.AGENT.root_helper.split(' ')
-            if len(rh_tokens) == 3 and os.path.exists(rh_tokens[2]):
-                return rh_tokens[2]
-        return None
 
     @abc.abstractmethod
     def get_status(self):

@@ -27,6 +27,7 @@ from oslo_config import cfg
 from oslo_log import log as logging
 
 from neutron_vpnaas.conf.services.vpn import libreswan as libreswan_conf
+from neutron_vpnaas.services.vpn.common import ipsec_utils
 from neutron_vpnaas.services.vpn.device_drivers import ipsec
 
 LOG = logging.getLogger(__name__)
@@ -75,7 +76,6 @@ class LibreSwanProcess(ipsec.BaseSwanProcess):
             'aes-256-gcm-16': 'aes_gcm_c256'
         }
         self.DIALECT_MAP.update(dialect_map_update)
-        self._rootwrap_cfg = self._get_rootwrap_config()
         super().__init__(conf, process_id, vpnservice, namespace)
         self.secrets_file = os.path.join(self.etc_dir, 'ipsec.secrets')
         self.config_file = os.path.join(self.etc_dir, 'ipsec.conf')
@@ -92,22 +92,13 @@ class LibreSwanProcess(ipsec.BaseSwanProcess):
     def _ipsec_execute(self, cmd, check_exit_code=True, extra_ok_codes=None):
         """Execute ipsec command on namespace.
 
-        This execute is wrapped by namespace wrapper.
-        The namespace wrapper will bind /etc and /var/run
+        The per-router config directories are bind-mounted over /etc and /run
+        inside the namespace prior to running ipsec.
         """
-        ip_wrapper = ip_lib.IPWrapper(namespace=self.namespace)
         mount_paths = {'/etc': '%s/etc' % self.config_dir,
                        '/run': '%s/var/run' % self.config_dir}
-        mount_paths_str = ','.join(
-            "{}:{}".format(source, target)
-            for source, target in mount_paths.items())
-        ns_wrapper = self.get_ns_wrapper()
-        return ip_wrapper.netns.execute(
-            [ns_wrapper,
-             '--mount_paths=%s' % mount_paths_str,
-             ('--rootwrap_config=%s' % self._rootwrap_cfg
-                 if self._rootwrap_cfg else ''),
-             '--cmd={},{}'.format(self.binary, ','.join(cmd))],
+        return ipsec_utils.execute(
+            self.namespace, mount_paths, [self.binary] + cmd,
             check_exit_code=check_exit_code,
             extra_ok_codes=extra_ok_codes)
 

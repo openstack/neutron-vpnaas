@@ -37,6 +37,7 @@ include = ["neutron_vpnaas*"]
 [tool.setuptools.data-files]
 "etc/neutron/rootwrap.d" = [
     "etc/neutron/rootwrap.d/vpnaas.filters",
+    "etc/neutron/rootwrap.d/vpnaas-privsep.filters",
 ]
 
 [project.entry-points."oslo.config.opts"]

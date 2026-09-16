@@ -22,6 +22,7 @@ import warnings
 from neutron_lib import constants
 from oslo_config import cfg
 
+from neutron_vpnaas.services.vpn.common import ipsec_utils
 from neutron_vpnaas.services.vpn.device_drivers import ipsec
 from neutron_vpnaas.services.vpn.device_drivers import strongswan_ipsec
 from neutron_vpnaas.tests import base
@@ -208,17 +209,19 @@ class TestSwanctlProcess(base.BaseTestCase):
 
     @mock.patch.object(strongswan_ipsec.SwanctlProcess,
                        '_get_strongswan_piddir', return_value='/var/run')
-    def test_execute_uses_namespace_wrapper(self, _mock_piddir):
-        with mock.patch(
-                'neutron_vpnaas.services.vpn.device_drivers.strongswan_ipsec.'
-                'ip_lib.IPWrapper') as ip_wrapper_cls:
-            ip_wrapper = ip_wrapper_cls.return_value
-            self.process._execute(['swanctl', '--list-sas'])
-            ip_wrapper.netns.execute.assert_called_once()
-            cmd = ip_wrapper.netns.execute.call_args[0][0]
-            self.assertTrue(
-                any('neutron-vpn-netns-wrapper' in arg for arg in cmd))
-            self.assertIn('--cmd=swanctl,--list-sas', cmd[-1])
+    @mock.patch.object(ipsec_utils, 'execute', return_value='')
+    def test_execute_uses_namespace_wrapper(self, mock_execute, _mock_piddir):
+        self.process._execute(['swanctl', '--list-sas'])
+        mock_execute.assert_called_once()
+        args = mock_execute.call_args[0]
+        self.assertEqual(self.process.namespace, args[0])
+        mount_paths = args[1]
+        self.assertEqual(
+            os.path.join(self.process.config_dir, 'etc'), mount_paths['/etc'])
+        self.assertEqual(
+            os.path.join(self.process.config_dir, 'var/run'),
+            mount_paths['/var/run'])
+        self.assertEqual(['swanctl', '--list-sas'], args[2])
 
     @mock.patch.object(strongswan_ipsec.StrongSwanProcess,
                        '_get_strongswan_piddir', return_value='/var/run')
