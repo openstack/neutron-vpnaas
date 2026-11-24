@@ -14,15 +14,15 @@ IPSEC_PACKAGE=${IPSEC_PACKAGE:-"strongswan"}
 STRONGSWAN_USE_SWANCTL=${STRONGSWAN_USE_SWANCTL:-True}
 if [[ "$STRONGSWAN_USE_SWANCTL" == "False" ]]; then
     if [[ $Q_AGENT == "ovn" ]]; then
-        NEUTRON_VPNAAS_DEVICE_DRIVER=${NEUTRON_VPNAAS_DEVICE_DRIVER:-"neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnStrongSwanDriver"}
+        NEUTRON_VPNAAS_DEVICE_DRIVER=${NEUTRON_VPNAAS_DEVICE_DRIVER:-"OvnStrongSwanDriver"}
     else
-        NEUTRON_VPNAAS_DEVICE_DRIVER=${NEUTRON_VPNAAS_DEVICE_DRIVER:-"neutron_vpnaas.services.vpn.device_drivers.strongswan_ipsec.StrongSwanDriver"}
+        NEUTRON_VPNAAS_DEVICE_DRIVER=${NEUTRON_VPNAAS_DEVICE_DRIVER:-"StrongSwanDriver"}
     fi
 else
     if [[ $Q_AGENT == "ovn" ]]; then
-        NEUTRON_VPNAAS_DEVICE_DRIVER=${NEUTRON_VPNAAS_DEVICE_DRIVER:-"neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnSwanctlDriver"}
+        NEUTRON_VPNAAS_DEVICE_DRIVER=${NEUTRON_VPNAAS_DEVICE_DRIVER:-"OvnSwanctlDriver"}
     else
-        NEUTRON_VPNAAS_DEVICE_DRIVER=${NEUTRON_VPNAAS_DEVICE_DRIVER:-"neutron_vpnaas.services.vpn.device_drivers.strongswan_ipsec.SwanctlDriver"}
+        NEUTRON_VPNAAS_DEVICE_DRIVER=${NEUTRON_VPNAAS_DEVICE_DRIVER:-"SwanctlDriver"}
     fi
 fi
 

@@ -16,5 +16,4 @@ from neutron_vpnaas.tests.functional.common import ovn_base
 
 
 class TestOvnSwanctl(ovn_base.TestOvnVPNAgentBase):
-    VPN_DEVICE_DRIVER = ('neutron_vpnaas.services.vpn.device_drivers.'
-                         'ovn_ipsec.OvnSwanctlDriver')
+    VPN_DEVICE_DRIVER = 'OvnSwanctlDriver'

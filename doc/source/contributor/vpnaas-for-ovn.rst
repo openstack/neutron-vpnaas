@@ -48,7 +48,7 @@ Enabling VPNaaS for OVN
       extensions = vpnaas
 
       [vpnagent]
-      vpn_device_driver = neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnStrongSwanDriver
+      vpn_device_driver = OvnStrongSwanDriver
 
       [ovs]
       ovsdb_connection="unix:/var/run/openvswitch/db.sock"

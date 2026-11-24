@@ -173,9 +173,7 @@ class TestStrongSwanScenario(test_scenario.TestIPSecBase):
         super().setUp()
         self.conf.register_opts(strongswan_ipsec.strongswan_opts,
                                 'strongswan')
-        VPNAAS_STRONGSWAN_DEVICE = ('neutron_vpnaas.services.vpn.'
-                                    'device_drivers.strongswan_ipsec.'
-                                    'StrongSwanDriver')
+        VPNAAS_STRONGSWAN_DEVICE = 'StrongSwanDriver'
         cfg.CONF.set_override('vpn_device_driver',
                               [VPNAAS_STRONGSWAN_DEVICE],
                               'vpnagent')

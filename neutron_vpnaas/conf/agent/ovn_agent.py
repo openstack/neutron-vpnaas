@@ -22,10 +22,8 @@ from neutron_vpnaas._i18n import _
 VPN_AGENT_OPTS = [
     cfg.MultiStrOpt(
         'vpn_device_driver',
-        default=['neutron_vpnaas.services.vpn.device_drivers.'
-                 'ovn_ipsec.OvnStrongSwanDriver'],
-        sample_default=['neutron_vpnaas.services.vpn.device_drivers.'
-                        'ovn_ipsec.OvnStrongSwanDriver'],
+        default=['OvnStrongSwanDriver'],
+        sample_default=['OvnStrongSwanDriver'],
         help=_("The OVN VPN device drivers Neutron will use")),
 ]
 

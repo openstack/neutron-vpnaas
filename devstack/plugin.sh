@@ -64,12 +64,12 @@ function neutron_vpnaas_configure_agent {
     configure_l3_agent
     if [[ "$IPSEC_PACKAGE" == "strongswan" ]]; then
         if [[ "$STRONGSWAN_USE_SWANCTL" == "False" ]]; then
-            iniset_multiline $NEUTRON_L3_CONF vpnagent vpn_device_driver neutron_vpnaas.services.vpn.device_drivers.strongswan_ipsec.StrongSwanDriver
+            iniset_multiline $NEUTRON_L3_CONF vpnagent vpn_device_driver StrongSwanDriver
         else
-            iniset_multiline $NEUTRON_L3_CONF vpnagent vpn_device_driver neutron_vpnaas.services.vpn.device_drivers.strongswan_ipsec.SwanctlDriver
+            iniset_multiline $NEUTRON_L3_CONF vpnagent vpn_device_driver SwanctlDriver
         fi
     elif [[ "$IPSEC_PACKAGE" == "libreswan" ]]; then
-        iniset_multiline $NEUTRON_L3_CONF vpnagent vpn_device_driver neutron_vpnaas.services.vpn.device_drivers.libreswan_ipsec.LibreSwanDriver
+        iniset_multiline $NEUTRON_L3_CONF vpnagent vpn_device_driver LibreSwanDriver
     else
         iniset_multiline $NEUTRON_L3_CONF vpnagent vpn_device_driver $NEUTRON_VPNAAS_DEVICE_DRIVER
     fi
@@ -91,12 +91,12 @@ function neutron_vpnaas_configure_ovn_agent {
 
     if [[ "$IPSEC_PACKAGE" == "strongswan" ]]; then
         if [[ "$STRONGSWAN_USE_SWANCTL" == "False" ]]; then
-            iniset_multiline $OVN_VPNAGENT_CONF vpnagent vpn_device_driver neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnStrongSwanDriver
+            iniset_multiline $OVN_VPNAGENT_CONF vpnagent vpn_device_driver OvnStrongSwanDriver
         else
-            iniset_multiline $OVN_VPNAGENT_CONF vpnagent vpn_device_driver neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnSwanctlDriver
+            iniset_multiline $OVN_VPNAGENT_CONF vpnagent vpn_device_driver OvnSwanctlDriver
         fi
     elif [[ "$IPSEC_PACKAGE" == "libreswan" ]]; then
-        iniset_multiline $OVN_VPNAGENT_CONF vpnagent vpn_device_driver neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnLibreSwanDriver
+        iniset_multiline $OVN_VPNAGENT_CONF vpnagent vpn_device_driver OvnLibreSwanDriver
     else
         iniset_multiline $OVN_VPNAGENT_CONF vpnagent vpn_device_driver $NEUTRON_VPNAAS_DEVICE_DRIVER
     fi

@@ -23,9 +23,7 @@ from neutron_vpnaas.services.vpn import agent as vpn_agent
 from neutron_vpnaas.services.vpn.device_drivers import libreswan_ipsec
 from neutron_vpnaas.tests.functional.common import test_scenario
 
-VPNAAS_LIBRESWAN_DEVICE = ('neutron_vpnaas.services.vpn.'
-                           'device_drivers.libreswan_ipsec.'
-                           'LibreSwanDriver')
+VPNAAS_LIBRESWAN_DEVICE = 'LibreSwanDriver'
 
 
 class TestLibreSwanDeviceDriver(test_scenario.TestIPSecBase):

@@ -51,6 +51,14 @@ neutron-ovn-vpn-agent = "neutron_vpnaas.cmd.ovn_agent:main"
 [project.entry-points."neutron.agent.l3.extensions"]
 vpnaas = "neutron_vpnaas.services.vpn.agent:L3WithVPNaaS"
 
+[project.entry-points."device_drivers"]
+StrongSwanDriver = "neutron_vpnaas.services.vpn.device_drivers.strongswan_ipsec:StrongSwanDriver"
+SwanctlDriver = "neutron_vpnaas.services.vpn.device_drivers.strongswan_ipsec:SwanctlDriver"
+LibreSwanDriver = "neutron_vpnaas.services.vpn.device_drivers.libreswan_ipsec:LibreSwanDriver"
+OvnStrongSwanDriver = "neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec:OvnStrongSwanDriver"
+OvnSwanctlDriver = "neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec:OvnSwanctlDriver"
+OvnLibreSwanDriver = "neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec:OvnLibreSwanDriver"
+
 [project.entry-points."neutron.db.alembic_migrations"]
 neutron-vpnaas = "neutron_vpnaas.db.migration:alembic_migrations"
 
