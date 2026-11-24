@@ -24,7 +24,8 @@ vpn_agent_opts = [
     cfg.MultiStrOpt(
         'vpn_device_driver',
         default=['LibreSwanDriver'],
-        sample_default=['LibreSwanDriver, StrongSwanDriver'],
+        sample_default=['LibreSwanDriver, StrongSwanDriver, '
+                        'SwanctlDriver'],
         help=_("The vpn device drivers Neutron will use")),
 ]
 

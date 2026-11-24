@@ -50,6 +50,13 @@ Enabling VPNaaS for OVN
       [vpnagent]
       vpn_device_driver = OvnStrongSwanDriver
 
+   .. note::
+
+      Other available OVN device drivers are ``OvnSwanctlDriver``
+      (strongSwan with swanctl/VICI, recommended over the legacy
+      stroke-based ``OvnStrongSwanDriver``) and ``OvnLibreSwanDriver``
+      (Libreswan).
+
       [ovs]
       ovsdb_connection="unix:/var/run/openvswitch/db.sock"
 
