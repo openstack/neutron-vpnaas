@@ -22,7 +22,6 @@ import typing as ty
 import jinja2
 import netaddr
 from neutron.agent.l3.router_info import RouterInfo
-from neutron.agent.linux import utils as agent_utils
 from neutron_lib import constants
 from neutron_lib import context
 from neutron_lib.plugins import utils as plugin_utils
@@ -37,6 +36,7 @@ from oslo_utils import encodeutils
 from oslo_utils import fileutils
 
 from neutron_vpnaas.conf.services.vpn import ipsec as ipsec_conf
+from neutron_vpnaas.privileged import utils as priv_utils
 from neutron_vpnaas.services.vpn.common import topics
 from neutron_vpnaas.services.vpn import device_drivers
 
@@ -235,12 +235,9 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
         pass
 
     def copy_and_overwrite(self, from_path, to_path):
-        # NOTE(toabctl): the agent may run as non-root user, so rm/copy as root
-        if os.path.exists(to_path):
-            agent_utils.execute(
-                cmd=["rm", "-rf", to_path], run_as_root=True)
-        agent_utils.execute(
-            cmd=["cp", "-a", from_path, to_path], run_as_root=True)
+        # NOTE(toabctl): the agent may run as non-root user, so rm/copy as
+        # root (through the privsep daemon).
+        priv_utils.copy_tree_and_overwrite(from_path, to_path)
 
     def ensure_config_file(self, kind, template, vpnservice, file_mode=None):
         """Update config file,  based on current settings for service."""
@@ -253,8 +250,7 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
 
     def remove_config(self):
         """Remove whole config file."""
-        agent_utils.execute(
-            cmd=["rm", "-rf", self.config_dir], run_as_root=True)
+        priv_utils.remove_tree(self.config_dir)
 
     def _get_config_filename(self, kind):
         config_dir = self.etc_dir

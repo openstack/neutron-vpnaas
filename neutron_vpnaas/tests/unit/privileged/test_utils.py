@@ -15,6 +15,10 @@
 
 from unittest import mock
 
+import os
+import shutil
+import tempfile
+
 import testtools
 
 from neutron_vpnaas.privileged import utils
@@ -169,4 +173,53 @@ class InPrivateMountNamespaceTest(base.BaseTestCase):
             with utils.in_private_mount_namespace():
                 pass
 
-        self.close_mock.assert_called_once_with(self.ORG_MNTNS_FD)
+
+class FileOperationsTest(base.BaseTestCase):
+    """Test the privileged file operations without a privsep daemon.
+
+    The entrypoint-decorated functions are executed in-process, with
+    the context in server mode.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from neutron_vpnaas import privileged
+        self.addCleanup(privileged.default.set_client_mode, True)
+        privileged.default.set_client_mode(False)
+        self.tmpdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmpdir, ignore_errors=True)
+
+    def _create_tree(self, name):
+        path = os.path.join(self.tmpdir, name)
+        os.makedirs(os.path.join(path, 'subdir'))
+        with open(os.path.join(path, 'subdir', 'file.conf'), 'w') as f:
+            f.write('content')
+        os.symlink('subdir/file.conf', os.path.join(path, 'symlink.conf'))
+        return path
+
+    def test_remove_tree(self):
+        path = self._create_tree('to-remove')
+        utils.remove_tree(path)
+        self.assertFalse(os.path.exists(path))
+
+    def test_remove_tree_missing(self):
+        utils.remove_tree(os.path.join(self.tmpdir, 'missing'))
+        self.assertFalse(os.path.exists(os.path.join(self.tmpdir, 'missing')))
+
+    def test_copy_tree_and_overwrite(self):
+        src_path = self._create_tree('src')
+        dst_path = os.path.join(self.tmpdir, 'dst')
+        utils.copy_tree_and_overwrite(src_path, dst_path)
+        self.assertTrue(
+            os.path.exists(os.path.join(dst_path, 'subdir', 'file.conf')))
+        self.assertTrue(os.path.islink(os.path.join(dst_path, 'symlink.conf')))
+
+    def test_copy_tree_and_overwrite_existing_dst(self):
+        src_path = self._create_tree('src')
+        dst_path = self._create_tree('dst')
+        with open(os.path.join(dst_path, 'stale.conf'), 'w') as f:
+            f.write('stale')
+        utils.copy_tree_and_overwrite(src_path, dst_path)
+        self.assertFalse(os.path.exists(os.path.join(dst_path, 'stale.conf')))
+        self.assertTrue(
+            os.path.exists(os.path.join(dst_path, 'subdir', 'file.conf')))

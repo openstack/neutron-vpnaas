@@ -1,0 +1,10 @@
+---
+other:
+  - |
+    The ``rm``/``cp`` commands used by ``BaseSwanProcess`` to copy the
+    default configuration area into the per-router configuration
+    directory (``copy_and_overwrite()``) and to remove it
+    (``remove_config()``) are now executed through the ``oslo.privsep``
+    daemon instead of the root helper. The ``rm`` and ``cp`` rootwrap
+    filters are no longer needed by the VPN agent. See Launchpad bug
+    `2167464 <https://launchpad.net/bugs/2167464>`_.
