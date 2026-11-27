@@ -354,8 +354,11 @@ class BaseIPsecDeviceDriver(base.BaseTestCase):
         self.apply_mock = mock.Mock()
         self.vpnservice = copy.deepcopy(vpnservice)
         self.context = context.get_admin_context()
-        ipsec_process._get_strongswan_piddir = mock.Mock(
-            return_value="/var/run")
+        piddir_patch = mock.patch.object(
+            ipsec_process, '_get_strongswan_piddir',
+            return_value="/var/run", create=True)
+        piddir_patch.start()
+        self.addCleanup(piddir_patch.stop)
 
     @staticmethod
     def generate_diff(a, b):
