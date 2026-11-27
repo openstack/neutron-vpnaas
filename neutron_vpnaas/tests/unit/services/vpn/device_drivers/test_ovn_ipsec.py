@@ -177,6 +177,32 @@ class TestDeviceManager(base.BaseTestCase):
             ], any_order=True)
 
 
+class TestNamespaceManager(base.BaseTestCase):
+
+    def test_create(self):
+        mgr = ovn_ipsec.NamespaceManager()
+        with mock.patch.object(mgr, 'ip_wrapper_root') as ip_wrapper_root:
+            ip_wrapper = ip_wrapper_root.ensure_namespace.return_value
+            mgr.create(FAKE_NAMESPACE_NAME)
+            ip_wrapper_root.ensure_namespace.assert_called_once_with(
+                FAKE_NAMESPACE_NAME)
+            ip_wrapper.netns.execute.assert_called_once_with(
+                ['sysctl', '-w', 'net.ipv4.ip_forward=1'],
+                privsep_exec=True)
+
+    def test_create_ipv6(self):
+        mgr = ovn_ipsec.NamespaceManager(use_ipv6=True)
+        with mock.patch.object(mgr, 'ip_wrapper_root') as ip_wrapper_root:
+            ip_wrapper = ip_wrapper_root.ensure_namespace.return_value
+            mgr.create(FAKE_NAMESPACE_NAME)
+            ip_wrapper.netns.execute.assert_has_calls([
+                mock.call(['sysctl', '-w', 'net.ipv4.ip_forward=1'],
+                          privsep_exec=True),
+                mock.call(['sysctl', '-w', 'net.ipv6.conf.all.forwarding=1'],
+                          privsep_exec=True),
+            ])
+
+
 class TestOvnStrongSwanDriver(test_ipsec.IPSecDeviceLegacy):
 
     def setUp(self, driver=ovn_ipsec.OvnStrongSwanDriver,

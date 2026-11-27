@@ -1,0 +1,9 @@
+---
+other:
+  - |
+    The OVN VPN agent now sets the ``net.ipv4.ip_forward`` and
+    ``net.ipv6.conf.all.forwarding`` sysctls in the ``qvpn`` namespaces
+    through the ``oslo.privsep`` daemon (``privsep_exec=True``) instead
+    of ``ip netns exec`` with the root helper. The ``sysctl``
+    rootwrap filters are no longer needed by the VPN agent. See
+    Launchpad bug `2167464 <https://launchpad.net/bugs/2167464>`_.
