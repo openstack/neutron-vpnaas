@@ -14,14 +14,11 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
-from neutron.db.models import l3 as l3_models
-from neutron.db import models_v2
 from neutron_lib.callbacks import events
 from neutron_lib.callbacks import registry
 from neutron_lib.callbacks import resources
 from neutron_lib import constants as lib_constants
 from neutron_lib.db import api as db_api
-from neutron_lib.db import model_base
 from neutron_lib.db import model_query
 from neutron_lib import exceptions as n_exc
 from neutron_lib.plugins import constants as plugin_const
@@ -29,10 +26,10 @@ from neutron_lib.plugins import directory
 from oslo_log import log as logging
 from oslo_utils import uuidutils
 import sqlalchemy as sa
-from sqlalchemy import orm
 from sqlalchemy.orm import exc
 
 from neutron_vpnaas._i18n import _
+from neutron_vpnaas.db.models import vpn_ext_gw as ext_gw_model
 
 
 LOG = logging.getLogger(__name__)
@@ -49,33 +46,6 @@ class RouterHasVPNExternal(n_exc.BadRequest):
 
 class VPNNetworkInUse(n_exc.NetworkInUse):
     message = _("Network %(network_id)s is used by VPN service")
-
-
-class VPNExtGW(model_base.BASEV2, model_base.HasId, model_base.HasProject):
-    __tablename__ = 'vpn_ext_gws'
-    router_id = sa.Column(sa.String(36), sa.ForeignKey('routers.id'),
-                          nullable=False, unique=True)
-    status = sa.Column(sa.String(16), nullable=False)
-    gw_port_id = sa.Column(
-        sa.String(36),
-        sa.ForeignKey('ports.id', ondelete='SET NULL'))
-    transit_port_id = sa.Column(
-        sa.String(36),
-        sa.ForeignKey('ports.id', ondelete='SET NULL'))
-    transit_network_id = sa.Column(
-        sa.String(36),
-        sa.ForeignKey('networks.id', ondelete='SET NULL'))
-    transit_subnet_id = sa.Column(
-        sa.String(36),
-        sa.ForeignKey('subnets.id', ondelete='SET NULL'))
-
-    gw_port = orm.relationship(models_v2.Port, lazy='joined',
-                               foreign_keys=[gw_port_id])
-    transit_port = orm.relationship(models_v2.Port, lazy='joined',
-                                    foreign_keys=[transit_port_id])
-    transit_network = orm.relationship(models_v2.Network)
-    transit_subnet = orm.relationship(models_v2.Subnet)
-    router = orm.relationship(l3_models.Router)
 
 
 @registry.has_registry_receivers
@@ -101,10 +71,10 @@ class VPNExtGWPlugin_db:
 
     @db_api.CONTEXT_READER
     def _id_used(self, context, id_column, resource_id):
-        return context.session.query(VPNExtGW).filter(
+        return context.session.query(ext_gw_model.VPNExtGW).filter(
             sa.and_(
                 id_column == resource_id,
-                VPNExtGW.status != lib_constants.PENDING_DELETE
+                ext_gw_model.VPNExtGW.status != lib_constants.PENDING_DELETE
             )
         ).count() > 0
 
@@ -124,9 +94,10 @@ class VPNExtGWPlugin_db:
             return
 
         port_id_column = {
-            lib_constants.DEVICE_OWNER_VPN_ROUTER_GW: VPNExtGW.gw_port_id,
+            lib_constants.DEVICE_OWNER_VPN_ROUTER_GW:
+                ext_gw_model.VPNExtGW.gw_port_id,
             lib_constants.DEVICE_OWNER_VPN_TRANSIT_NETWORK:
-                VPNExtGW.transit_port_id,
+                ext_gw_model.VPNExtGW.transit_port_id,
         }.get(port['device_owner'])
 
         if not port_id_column:
@@ -147,7 +118,8 @@ class VPNExtGWPlugin_db:
                                                    payload.resource_id)
 
     def prevent_vpn_subnet_deletion(self, context, subnet_id):
-        if self._id_used(context, VPNExtGW.transit_subnet_id, subnet_id):
+        if self._id_used(context,
+                         ext_gw_model.VPNExtGW.transit_subnet_id, subnet_id):
             reason = _('Subnet is used by VPN service')
             raise n_exc.SubnetInUse(subnet_id=subnet_id, reason=reason)
 
@@ -161,7 +133,8 @@ class VPNExtGWPlugin_db:
                                                     payload.resource_id)
 
     def prevent_vpn_network_deletion(self, context, network_id):
-        if self._id_used(context, VPNExtGW.transit_network_id, network_id):
+        if self._id_used(
+            context, ext_gw_model.VPNExtGW.transit_network_id, network_id):
             raise VPNNetworkInUse(network_id=network_id)
 
     def _make_vpn_ext_gw_dict(self, gateway_db):
@@ -188,8 +161,9 @@ class VPNExtGWPlugin_db:
 
     def _get_vpn_gw_by_router_id(self, context, router_id):
         try:
-            gateway_db = context.session.query(VPNExtGW).filter(
-                VPNExtGW.router_id == router_id).one()
+            gateway_db = context.session.query(
+                ext_gw_model.VPNExtGW).filter(
+                    ext_gw_model.VPNExtGW.router_id == router_id).one()
         except exc.NoResultFound:
             return None
         return gateway_db
@@ -209,7 +183,7 @@ class VPNExtGWPlugin_db:
         info = gateway['gateway']
 
         with db_api.CONTEXT_WRITER.using(context):
-            gateway_db = VPNExtGW(
+            gateway_db = ext_gw_model.VPNExtGW(
                 id=uuidutils.generate_uuid(),
                 project_id=info['project_id'],
                 router_id=info['router_id'],
@@ -225,11 +199,14 @@ class VPNExtGWPlugin_db:
     def update_gateway(self, context, gateway_id, gateway):
         info = gateway['gateway']
         with db_api.CONTEXT_WRITER.using(context):
-            gateway_db = model_query.get_by_id(context, VPNExtGW, gateway_id)
+            gateway_db = model_query.get_by_id(context,
+                                               ext_gw_model.VPNExtGW,
+                                               gateway_id)
             gateway_db.update(info)
             return self._make_vpn_ext_gw_dict(gateway_db)
 
     def delete_gateway(self, context, gateway_id):
         with db_api.CONTEXT_WRITER.using(context):
-            query = context.session.query(VPNExtGW)
-            return query.filter(VPNExtGW.id == gateway_id).delete()
+            query = context.session.query(ext_gw_model.VPNExtGW)
+            return query.filter(
+                ext_gw_model.VPNExtGW.id == gateway_id).delete()

@@ -23,7 +23,7 @@ from neutron_lib import constants as lib_constants
 from neutron_lib.db import api as db_api
 from neutron_lib.plugins import directory
 
-from neutron_vpnaas.db.vpn import vpn_models
+from neutron_vpnaas.db.models import vpn as vpn_models
 from neutron_vpnaas.services.vpn import service_drivers
 
 
