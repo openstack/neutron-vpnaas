@@ -19,7 +19,6 @@ import socket
 import time
 
 import netaddr
-from neutron.agent.linux import ip_lib
 from neutron_lib.api import validators
 from neutron_lib import constants
 from neutron_lib.exceptions import vpn as vpn_exception
@@ -84,10 +83,15 @@ class LibreSwanProcess(ipsec.BaseSwanProcess):
         self.pid_file = '%s.pid' % self.pid_path
 
     def _execute(self, cmd, check_exit_code=True, extra_ok_codes=None):
-        """Execute command on namespace."""
-        ip_wrapper = ip_lib.IPWrapper(namespace=self.namespace)
-        return ip_wrapper.netns.execute(cmd, check_exit_code=check_exit_code,
-                                        extra_ok_codes=extra_ok_codes)
+        """Execute command on namespace.
+
+        The command is executed by the privsep daemon inside the router
+        namespace; no root helper (sudo/rootwrap) is involved.
+        """
+        return ipsec_utils.execute(
+            self.namespace, {}, cmd,
+            check_exit_code=check_exit_code,
+            extra_ok_codes=extra_ok_codes)
 
     def _ipsec_execute(self, cmd, check_exit_code=True, extra_ok_codes=None):
         """Execute ipsec command on namespace.

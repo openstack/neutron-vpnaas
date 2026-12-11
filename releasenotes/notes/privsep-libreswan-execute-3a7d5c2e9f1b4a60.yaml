@@ -1,0 +1,9 @@
+---
+other:
+  - |
+    ``LibreSwanProcess._execute()`` now runs commands inside the router
+    network namespace through the ``oslo.privsep`` daemon instead of
+    ``ip netns exec`` with the root helper. The ``rm_file`` and
+    ``chown`` rootwrap filters are no longer needed by the VPN agent.
+    See Launchpad bug `2167464
+    <https://launchpad.net/bugs/2167464>`_.
