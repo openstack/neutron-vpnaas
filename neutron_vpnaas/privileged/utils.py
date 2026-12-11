@@ -16,11 +16,13 @@
 import contextlib
 import ctypes
 import os
+import shutil
 
 from oslo_log import log as logging
 from pyroute2 import netns as pynetns
 
 from neutron_vpnaas._i18n import _
+from neutron_vpnaas import privileged
 
 # NOTE(ralonsoh): the privsep daemon runs the entrypoint functions in
 # worker threads and "setns" only affects the calling thread. That is
@@ -139,3 +141,27 @@ def in_private_mount_namespace():
             raise BackInNamespaceExit(msg)
         finally:
             os.close(org_mntns_fd)
+
+
+@privileged.default.entrypoint
+def remove_tree(path):
+    """Recursively delete a directory tree, if it exists.
+
+    The VPN agent may run as a non-root user, while the per-router
+    configuration directories are written by the privileged IPsec
+    daemons; the removal must be done with root privileges.
+    """
+    shutil.rmtree(path, ignore_errors=True)
+
+
+@privileged.default.entrypoint
+def copy_tree_and_overwrite(src_path, dst_path):
+    """Recursively copy a directory tree, replacing the destination.
+
+    The VPN agent may run as a non-root user, while the per-router
+    configuration directories are written by the privileged IPsec
+    daemons; the copy must be done with root privileges.
+    """
+    if os.path.exists(dst_path):
+        shutil.rmtree(dst_path)
+    shutil.copytree(src_path, dst_path, symlinks=True)
