@@ -32,9 +32,10 @@ FAKE_CONN1_ID = test_ipsec.FAKE_IPSEC_SITE_CONNECTION1_ID
 FAKE_CONN2_ID = test_ipsec.FAKE_IPSEC_SITE_CONNECTION2_ID
 FAKE_PROCESS_ID = 'foo-process-id'
 
-# Output of 'swanctl --list-sas' as wrapped by neutron-vpn-netns-wrapper,
-# which prefixes the command output with "Command: ... Exit code: N
-# Stdout: ... Stderr: ..." (stdout and stderr are concatenated).
+# Output of 'swanctl --list-sas', prefixed with the "Command: ... Exit
+# code: N Stdout: ... Stderr: ..." wrapper added by
+# ``ipsec_utils.format_command_output()`` (stdout and stderr are
+# concatenated).
 IKE_SA_LINE = ('%s: #2, ESTABLISHED, IKEv2, '
               '8c4712b1eebfd67b_i 5c2a71d9f1e8a357_r')
 CHILD_SA_LINE = ('  %s: #1, reqid 1, INSTALLED, TUNNEL, '

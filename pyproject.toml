@@ -34,19 +34,12 @@ Repository = "https://opendev.org/openstack/neutron-vpnaas"
 [tool.setuptools.packages.find]
 include = ["neutron_vpnaas*"]
 
-[tool.setuptools.data-files]
-"etc/neutron/rootwrap.d" = [
-    "etc/neutron/rootwrap.d/vpnaas.filters",
-    "etc/neutron/rootwrap.d/vpnaas-privsep.filters",
-]
-
 [project.entry-points."oslo.config.opts"]
 "neutron.vpnaas" = "neutron_vpnaas.opts:list_opts"
 "neutron.vpnaas.agent" = "neutron_vpnaas.opts:list_agent_opts"
 "neutron.vpnaas.ovn_agent" = "neutron_vpnaas.opts:list_ovn_agent_opts"
 
 [project.scripts]
-neutron-vpn-netns-wrapper = "neutron_vpnaas.services.vpn.common.netns_wrapper:main"
 neutron-ovn-vpn-agent = "neutron_vpnaas.cmd.ovn_agent:main"
 
 [project.entry-points."neutron.agent.l3.extensions"]

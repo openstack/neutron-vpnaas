@@ -301,12 +301,6 @@ class TestIPSecBase(framework.L3AgentTestFramework):
                    'IPsecVpnDriverApi').start()
         # avoid report_status running periodically
         mock.patch('oslo_service.loopingcall.FixedIntervalLoopingCall').start()
-        # Both the vpn agents try to use execute_rootwrap_daemon's socket
-        # simultaneously during test cleanup, but execute_rootwrap_daemon has
-        # limitations with simultaneous reads. So avoid using
-        # root_helper_daemon and instead use root_helper
-        # https://bugs.launchpad.net/neutron/+bug/1482622
-        cfg.CONF.set_override('root_helper_daemon', None, group='AGENT')
         self.vpn_agent = vpn_agent.L3WithVPNaaS(self.conf)
         self.driver = self.vpn_agent.device_drivers[0]
         self.driver.agent_rpc.get_vpn_services_on_host = mock.Mock(

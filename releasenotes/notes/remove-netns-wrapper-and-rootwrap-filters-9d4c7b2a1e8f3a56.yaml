@@ -1,0 +1,33 @@
+---
+upgrade:
+  - |
+    neutron-vpnaas does not use ``oslo.rootwrap`` anymore. All
+    privileged VPN commands are executed inside the
+    ``neutron_vpnaas.privileged`` oslo.privsep context and the privsep
+    daemon is started directly with ``sudo privsep-helper`` (the
+    ``[AGENT] root_helper`` option, that defaults to ``sudo``).
+    The ``etc/neutron/rootwrap.d/vpnaas.filters`` and
+    ``etc/neutron/rootwrap.d/vpnaas-privsep.filters`` rootwrap filter
+    files are removed. Deployments relying on rootwrap must update
+    their configuration to use ``sudo`` directly, granting the
+    ``privsep-helper`` command in ``sudoers`` if needed.
+other:
+  - |
+    The ``neutron-vpn-netns-wrapper`` script and the
+    ``neutron_vpnaas.services.vpn.common.netns_wrapper`` module are
+    removed; they were replaced by the ``neutron_vpnaas.privileged``
+    IPsec helpers in the 2026.2 cycle. The devstack plugin does not
+    deploy the VPN rootwrap filters anymore and does not force
+    ``root_helper``/``root_helper_daemon`` in the OVN VPN agent
+    configuration file. See Launchpad bug `2167464
+    <https://launchpad.net/bugs/2167464>`_.
+  - |
+    The functional test environments do not deploy rootwrap
+    configuration anymore. The ``tools/deploy_rootwrap.sh`` script,
+    the ``OS_ROOTWRAP_CMD`` and ``OS_ROOTWRAP_DAEMON_CMD`` environment
+    variables of the ``functional`` tox environment and the rootwrap
+    configuration files under ``neutron_vpnaas/tests/contrib`` are
+    removed; the privileged commands executed by the functional tests
+    go through the ``oslo.privsep`` daemon, started with plain
+    ``sudo``. See Launchpad bug `2167464
+    <https://launchpad.net/bugs/2167464>`_.

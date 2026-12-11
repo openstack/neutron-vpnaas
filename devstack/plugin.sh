@@ -54,7 +54,6 @@ function neutron_vpnaas_configure_common {
     cp $NEUTRON_VPNAAS_DIR/etc/neutron_vpnaas.conf.sample $NEUTRON_VPNAAS_CONF
     neutron_server_config_add $NEUTRON_VPNAAS_CONF
     neutron_service_plugin_class_add $VPN_PLUGIN
-    neutron_deploy_rootwrap_filters $NEUTRON_VPNAAS_DIR
     inicomment $NEUTRON_VPNAAS_CONF service_providers service_provider
     iniadd $NEUTRON_VPNAAS_CONF service_providers service_provider $NEUTRON_VPNAAS_SERVICE_PROVIDER
 }
@@ -84,10 +83,6 @@ function neutron_vpnaas_configure_ovn_agent {
     iniset $OVN_VPNAGENT_CONF DEFAULT interface_driver openvswitch
     iniset $OVN_VPNAGENT_CONF DEFAULT state_path $DATA_DIR/neutron
     iniset_rpc_backend neutron-vpnaas $OVN_VPNAGENT_CONF
-    iniset $OVN_VPNAGENT_CONF agent root_helper "$Q_RR_COMMAND"
-    if [[ "$Q_USE_ROOTWRAP_DAEMON" == "True" ]]; then
-        iniset $OVN_VPNAGENT_CONF agent root_helper_daemon "$Q_RR_DAEMON_COMMAND"
-    fi
 
     if [[ "$IPSEC_PACKAGE" == "strongswan" ]]; then
         if [[ "$STRONGSWAN_USE_SWANCTL" == "False" ]]; then
