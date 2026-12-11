@@ -190,10 +190,10 @@ class NamespaceManager:
     def create(self, name):
         ip_wrapper = self.ip_wrapper_root.ensure_namespace(name)
         cmd = ['sysctl', '-w', 'net.ipv4.ip_forward=1']
-        ip_wrapper.netns.execute(cmd)
+        ip_wrapper.netns.execute(cmd, privsep_exec=True)
         if self.use_ipv6:
             cmd = ['sysctl', '-w', 'net.ipv6.conf.all.forwarding=1']
-            ip_wrapper.netns.execute(cmd)
+            ip_wrapper.netns.execute(cmd, privsep_exec=True)
 
     def delete(self, name):
         try:
