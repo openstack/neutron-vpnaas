@@ -1,0 +1,9 @@
+---
+other:
+  - |
+    ``SwanctlProcess`` now queries the strongSwan piddir with
+    ``ipsec_utils.get_piddir()``, executed by the ``oslo.privsep``
+    daemon, instead of running ``ipsec --piddir`` with the root
+    helper. The ``ipsec`` rootwrap filter is no longer needed by the
+    VPN agent. See Launchpad bug `2167464
+    <https://launchpad.net/bugs/2167464>`_.

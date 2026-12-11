@@ -17,7 +17,6 @@ import os
 import time
 import warnings
 
-from neutron.agent.linux import utils
 from neutron_lib import constants
 from neutron_lib.utils import file as file_utils
 from oslo_config import cfg
@@ -360,12 +359,10 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
         # The ipsec command is only shipped with the legacy strongswan-starter
         # package, which is not always installed when using swanctl.
         try:
-            return utils.execute(
-                cmd=[self.IPSEC_BINARY, '--piddir'],
-                run_as_root=True).strip()
+            return ipsec_utils.get_piddir()
         except Exception:
-            LOG.warning("Unable to run '%s --piddir', using '%s'",
-                        self.IPSEC_BINARY, self.DEFAULT_PIDDIR)
+            LOG.warning("Unable to get the strongswan piddir, using '%s'",
+                        self.DEFAULT_PIDDIR)
             return self.DEFAULT_PIDDIR
 
     def translate_dialect(self):

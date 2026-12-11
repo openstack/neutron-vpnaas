@@ -223,6 +223,18 @@ class TestSwanctlProcess(base.BaseTestCase):
             mount_paths['/var/run'])
         self.assertEqual(['swanctl', '--list-sas'], args[2])
 
+    def test_get_strongswan_piddir(self):
+        with mock.patch.object(ipsec_utils, 'get_piddir',
+                               return_value='/var/run/strongswan'):
+            self.assertEqual('/var/run/strongswan',
+                             self.process._get_strongswan_piddir())
+
+    def test_get_strongswan_piddir_fallback(self):
+        with mock.patch.object(ipsec_utils, 'get_piddir',
+                               side_effect=RuntimeError):
+            self.assertEqual(strongswan_ipsec.SwanctlProcess.DEFAULT_PIDDIR,
+                             self.process._get_strongswan_piddir())
+
     @mock.patch.object(strongswan_ipsec.StrongSwanProcess,
                        '_get_strongswan_piddir', return_value='/var/run')
     def test_strongswan_process_deprecation_warning(self, _mock_piddir):
