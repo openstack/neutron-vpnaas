@@ -338,6 +338,19 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
         try:
             if self.active:
                 self.stop()
+            elif self.namespace and os.path.isdir(self.config_dir):
+                # The daemon also runs when it has no connection to
+                # report (e.g. the peer is unreachable or was deleted
+                # first), and "active" is False then. The config
+                # directory only exists after the process was enabled,
+                # so try to stop the daemon; it is not an error if it
+                # is not running.
+                try:
+                    self.stop()
+                except RuntimeError as e:
+                    LOG.debug("vpn process on router %(router)s was not "
+                              "stopped, it is probably not running: "
+                              "%(msg)s", {'router': self.id, 'msg': e})
             self.remove_config()
         except RuntimeError:
             LOG.exception(

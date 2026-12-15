@@ -136,6 +136,59 @@ class TestSwanctlProcess(base.BaseTestCase):
         mock_execute.assert_called_once_with(['ipsec', 'stop'])
         self.assertEqual({}, self.process.connection_status)
 
+    def _test_disable(self, status, config_dir=True, stop_error=None):
+        if config_dir:
+            os.makedirs(self.process.config_dir)
+        with mock.patch.object(
+                strongswan_ipsec.SwanctlProcess, 'get_status',
+                return_value=status), mock.patch.object(
+                strongswan_ipsec.SwanctlProcess, 'stop',
+                side_effect=stop_error) as stop, mock.patch.object(
+                strongswan_ipsec.SwanctlProcess,
+                'remove_config') as remove_config:
+            self.process.disable()
+        return stop, remove_config
+
+    def test_disable_active(self):
+        stop, remove_config = self._test_disable(SWANCTL_INSTALLED_STATUS)
+        stop.assert_called_once_with()
+        remove_config.assert_called_once_with()
+
+    def test_disable_active_stop_fails(self):
+        # The config is kept so the next sync tries again.
+        stop, remove_config = self._test_disable(
+            SWANCTL_INSTALLED_STATUS, stop_error=RuntimeError('boom'))
+        stop.assert_called_once_with()
+        remove_config.assert_not_called()
+
+    def test_disable_no_connection(self):
+        # charon runs but reports no SA, e.g. the peer is unreachable:
+        # it has to be stopped too.
+        stop, remove_config = self._test_disable(SWANCTL_EMPTY_STATUS)
+        stop.assert_called_once_with()
+        remove_config.assert_called_once_with()
+
+    def test_disable_not_running(self):
+        # Stopping a daemon that does not run fails; that is fine.
+        stop, remove_config = self._test_disable(
+            SWANCTL_NOT_RUNNING_STATUS, stop_error=RuntimeError('boom'))
+        stop.assert_called_once_with()
+        remove_config.assert_called_once_with()
+
+    def test_disable_never_enabled(self):
+        # Without a config directory the process was never enabled (or
+        # is already disabled): nothing to stop.
+        stop, remove_config = self._test_disable(
+            SWANCTL_EMPTY_STATUS, config_dir=False)
+        stop.assert_not_called()
+        remove_config.assert_called_once_with()
+
+    def test_disable_without_namespace(self):
+        self.process.namespace = None
+        stop, remove_config = self._test_disable(SWANCTL_EMPTY_STATUS)
+        stop.assert_not_called()
+        remove_config.assert_called_once_with()
+
     @mock.patch.object(strongswan_ipsec.SwanctlProcess, '_execute')
     def test_reload(self, mock_execute):
         self.process.reload()

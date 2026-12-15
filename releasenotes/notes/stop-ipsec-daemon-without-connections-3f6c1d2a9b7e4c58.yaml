@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    The IPsec daemon of a VPN service is now also stopped when the service
+    is deleted or disabled while none of its IPsec site connections is
+    reported by the daemon, for example because the peer is unreachable or
+    was deleted first. Previously the daemon kept running until the VPN
+    agent was restarted.
