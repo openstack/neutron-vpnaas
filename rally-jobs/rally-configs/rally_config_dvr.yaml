@@ -101,7 +101,7 @@
             name: "{{image_name}}"
           nova_server_boot_timeout: 360
           vpn_service_creation_timeout: 240
-          ipsec_site_connection_creation_timeout: 180
+          ipsec_site_connection_creation_timeout: 400
           namespace_creation_timeout: 60
           private_key: "{{private_key}}"
           controller_creds:
