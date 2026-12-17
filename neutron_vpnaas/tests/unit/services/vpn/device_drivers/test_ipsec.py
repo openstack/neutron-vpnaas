@@ -15,6 +15,7 @@
 import copy
 import difflib
 import os
+import threading
 from unittest import mock
 
 import netaddr
@@ -859,41 +860,12 @@ class IPSecDeviceLegacy(BaseIPsecDeviceDriver):
         }
         return process
 
-    def test_report_status_forces_pending_update_on_first_report(self):
-        """First report of a process must clear PENDING_* on the server.
-
-        The server only transitions a VPNService/IPsec connection out of a
-        PENDING_* status when the agent reports updated_pending_status=True.
-        Because the process-level flag is reset after every report_status()
-        call (including the periodic one), the very first report of a
-        process must always carry updated_pending_status=True regardless of
-        the current value of the process flag.
-        """
-        context = mock.Mock(is_admin=True)
-        # updated_pending_status is already reset (False), simulating a race
-        # where the periodic report_status() fires after the flag was unset.
-        process = self._make_fake_process(
-            status=constants.ACTIVE, updated_pending_status=False)
-        self.driver.processes = {FAKE_ROUTER_ID: process}
-        self.driver.process_status_cache = {}
-
-        self.driver.report_status(context)
-
-        self.driver.agent_rpc.update_status.assert_called_once()
-        reported = self.driver.agent_rpc.update_status.call_args[0][1]
-        self.assertEqual(1, len(reported))
-        self.assertTrue(reported[0]['updated_pending_status'])
-        conn = reported[0]['ipsec_site_connections'][
-            FAKE_IPSEC_SITE_CONNECTION2_ID]
-        self.assertTrue(conn['updated_pending_status'])
-
-    def test_report_status_no_forced_pending_update_on_later_report(self):
-        """Subsequent reports must not force the pending status update."""
+    def test_report_status_does_not_force_update_when_nothing_changed(self):
+        """An unchanged status must not force the pending status update."""
         context = mock.Mock(is_admin=True)
         process = self._make_fake_process(
             status=constants.DOWN, updated_pending_status=False)
         self.driver.processes = {FAKE_ROUTER_ID: process}
-        # A non-None cached status means this is not the first report.
         self.driver.process_status_cache = {
             FAKE_ROUTER_ID: {
                 'status': constants.ACTIVE,
@@ -1018,6 +990,178 @@ class IPSecDeviceLegacy(BaseIPsecDeviceDriver):
         cached_conn = self.driver.process_status_cache[FAKE_ROUTER_ID][
             'ipsec_site_connections'][FAKE_IPSEC_SITE_CONNECTION2_ID]
         self.assertEqual(constants.ACTIVE, cached_conn['status'])
+
+    def test_report_status_keeps_flag_until_rpc_accepted(self):
+        """The pending flag must survive until the report is accepted.
+
+        Process.update() sets 'updated_pending_status' when it observes a
+        PENDING_* status, and the server only leaves PENDING_* when a report
+        carries that flag. The flag must therefore be cleared after the RPC
+        returns, not before it is sent, otherwise a periodic report that
+        fires before the server acknowledged the transition consumes the
+        flag and the resource stays in PENDING_CREATE forever.
+        """
+        context = mock.Mock(is_admin=True)
+        process = self._make_fake_process(
+            status=constants.ACTIVE, updated_pending_status=True)
+        self.driver.processes = {FAKE_ROUTER_ID: process}
+        self.driver.process_status_cache = {}
+
+        def _assert_flag_alive_when_reported(ctx, status):
+            # The flag must still be set while the RPC is in flight, so the
+            # next periodic cycle can force the update again if this report
+            # is lost.
+            self.assertTrue(process.updated_pending_status)
+
+        self.driver.agent_rpc.update_status.side_effect = (
+            _assert_flag_alive_when_reported)
+
+        self.driver.report_status(context)
+
+        self.driver.agent_rpc.update_status.assert_called_once()
+        reported = self.driver.agent_rpc.update_status.call_args[0][1]
+        self.assertTrue(reported[0]['updated_pending_status'])
+        # The report was accepted, so the flag is cleared for the next cycle.
+        self.assertFalse(process.updated_pending_status)
+
+    def test_report_status_keeps_flag_on_rpc_failure(self):
+        """A failed report must not consume the pending flag."""
+        context = mock.Mock(is_admin=True)
+        process = self._make_fake_process(
+            status=constants.ACTIVE, updated_pending_status=True)
+        self.driver.processes = {FAKE_ROUTER_ID: process}
+        self.driver.process_status_cache = {}
+        self.driver.agent_rpc.update_status.side_effect = RuntimeError
+
+        self.assertRaises(RuntimeError, self.driver.report_status, context)
+
+        self.assertTrue(process.updated_pending_status)
+
+    def test_report_status_resends_until_acknowledged(self):
+        """A pending transition must be re-reported while it is unacked.
+
+        Simulates the periodic report firing before the server accepted the
+        transition: the RPC is lost, so the flag is still set on the next
+        cycle and the report must be sent again even though the live status
+        matches the cached one (nothing else changed).
+        """
+        context = mock.Mock(is_admin=True)
+        process = self._make_fake_process(
+            status=constants.ACTIVE, updated_pending_status=True)
+        self.driver.processes = {FAKE_ROUTER_ID: process}
+        self.driver.process_status_cache = {}
+        self.driver.agent_rpc.update_status.side_effect = RuntimeError
+
+        self.assertRaises(RuntimeError, self.driver.report_status, context)
+        self.driver.agent_rpc.update_status.reset_mock()
+        self.driver.agent_rpc.update_status.side_effect = None
+
+        # The live status is identical to the cached one; only the pending
+        # flag makes this process reportable.
+        self.driver.report_status(context)
+
+        self.driver.agent_rpc.update_status.assert_called_once()
+        reported = self.driver.agent_rpc.update_status.call_args[0][1]
+        self.assertTrue(reported[0]['updated_pending_status'])
+
+    def test_report_status_conn_flags_kept_until_acknowledged(self):
+        """A pending connection keeps its flag until the report is accepted.
+
+        Process.update() flags the connection in 'connection_status' when
+        the server holds it in a PENDING_* status. That flag is part of the
+        reported data, so it must survive the report that carries it and be
+        cleared together with the process flag afterwards.
+        """
+        context = mock.Mock(is_admin=True)
+        process = self._make_fake_process(
+            status=constants.ACTIVE, updated_pending_status=True)
+        self.driver.processes = {FAKE_ROUTER_ID: process}
+        self.driver.process_status_cache = {}
+
+        self.driver.report_status(context)
+
+        reported = self.driver.agent_rpc.update_status.call_args[0][1]
+        conn = reported[0]['ipsec_site_connections'][
+            FAKE_IPSEC_SITE_CONNECTION2_ID]
+        self.assertTrue(conn['updated_pending_status'])
+        # Cleared after the accepted report, together with the process flag.
+        self.assertFalse(
+            process.connection_status[
+                FAKE_IPSEC_SITE_CONNECTION2_ID]['updated_pending_status'])
+
+    def test_report_status_only_clears_reported_pending_flags(self):
+        """A report with False pending flags must not clear newly set flags."""
+        context = mock.Mock(is_admin=True)
+        process = self._make_fake_process(
+            status=constants.ACTIVE, updated_pending_status=False)
+        self.driver.processes = {FAKE_ROUTER_ID: process}
+        self.driver.process_status_cache = {}
+
+        def _set_pending_while_rpc_in_flight(ctx, status):
+            process.updated_pending_status = True
+            process.connection_status[
+                FAKE_IPSEC_SITE_CONNECTION2_ID][
+                'updated_pending_status'] = True
+
+        self.driver.agent_rpc.update_status.side_effect = (
+            _set_pending_while_rpc_in_flight)
+
+        self.driver.report_status(context)
+
+        self.assertTrue(process.updated_pending_status)
+        self.assertTrue(
+            process.connection_status[
+                FAKE_IPSEC_SITE_CONNECTION2_ID]['updated_pending_status'])
+
+    def test_report_status_synchronized_with_sync(self):
+        """Periodic report_status must wait for sync() to finish updating."""
+        context = mock.Mock(is_admin=True)
+        process = self._make_fake_process(
+            status=constants.ACTIVE, updated_pending_status=False)
+        self.driver.processes = {FAKE_ROUTER_ID: process}
+        self.driver.process_status_cache = {}
+        self.driver.agent_rpc.get_vpn_services_on_host.return_value = [
+            self.vpnservice]
+
+        sync_entered = threading.Event()
+        allow_sync_finish = threading.Event()
+        events = []
+
+        def _fake_sync_processes(vpnservices, sync_router_ids):
+            events.append('sync_start')
+            sync_entered.set()
+            self.assertTrue(allow_sync_finish.wait(timeout=5))
+            process.updated_pending_status = True
+            events.append('sync_done')
+
+        def _record_update_status(ctx, status):
+            events.append(('report', status[0]['updated_pending_status']))
+
+        self.driver.agent_rpc.update_status.side_effect = _record_update_status
+
+        with mock.patch.object(
+                self.driver, '_sync_vpn_processes',
+                side_effect=_fake_sync_processes), mock.patch.object(
+                self.driver, '_delete_vpn_processes'), mock.patch.object(
+                self.driver, '_cleanup_stale_vpn_processes'):
+            sync_thread = threading.Thread(
+                target=self.driver.sync, args=(context, []))
+            report_thread = threading.Thread(
+                target=self.driver.report_status, args=(context,))
+            sync_thread.start()
+            self.assertTrue(sync_entered.wait(timeout=5))
+            report_thread.start()
+            # Give report_thread a chance to block on the lock while sync runs.
+            report_thread.join(timeout=0.05)
+            self.assertTrue(report_thread.is_alive())
+            allow_sync_finish.set()
+            sync_thread.join(timeout=5)
+            report_thread.join(timeout=5)
+
+        self.assertFalse(sync_thread.is_alive())
+        self.assertFalse(report_thread.is_alive())
+        self.assertEqual(
+            ['sync_start', 'sync_done', ('report', True)], events)
 
     def _test_status_handling_for_downed_connection(self, down_status):
         """Test status handling for downed connection."""

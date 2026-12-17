@@ -148,6 +148,7 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
         self.conf = conf
         self.id = process_id
         self.updated_pending_status = False
+        self._pending_connections = set()
         self.namespace = namespace
         self.connection_status = {}
         self.config_dir = os.path.join(
@@ -311,14 +312,23 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
             self.updated_pending_status = True
 
         self.vpnservice['status'] = self.status
+        current_conn_ids = {
+            c['id'] for c in self.vpnservice['ipsec_site_connections']
+        }
+        self._pending_connections &= current_conn_ids
         for ipsec_site_conn in self.vpnservice['ipsec_site_connections']:
             if plugin_utils.in_pending_status(ipsec_site_conn['status']):
                 conn_id = ipsec_site_conn['id']
+                self._pending_connections.add(conn_id)
                 conn_status = self.connection_status.get(conn_id)
                 if not conn_status:
                     continue
                 conn_status['updated_pending_status'] = True
                 ipsec_site_conn['status'] = conn_status['status']
+
+    def clear_pending_connections(self, connection_ids):
+        """Clear pending connection tracking once reported to the server."""
+        self._pending_connections.difference_update(connection_ids)
 
     def enable(self):
         """Enabling the process."""
@@ -408,6 +418,10 @@ class BaseSwanProcess(metaclass=abc.ABCMeta):
 
     def _record_connection_status(self, connection_id, status,
                                   force_status_update=False):
+        if force_status_update:
+            self._pending_connections.add(connection_id)
+        elif connection_id in self._pending_connections:
+            force_status_update = True
         conn_info = self.connection_status.get(connection_id)
         if not conn_info:
             self.connection_status[connection_id] = {
@@ -674,10 +688,19 @@ class IPsecDriver(device_drivers.DeviceDriver, metaclass=abc.ABCMeta):
             previous_status['ipsec_site_connections']):
             return True
 
-    def unset_updated_pending_status(self, process):
-        process.updated_pending_status = False
-        for connection_status in process.connection_status.values():
-            connection_status['updated_pending_status'] = False
+    def unset_updated_pending_status(self, process, reported_status):
+        if reported_status.get('updated_pending_status'):
+            process.updated_pending_status = False
+        cleared_conn_ids = set()
+        for conn_id, conn_status in reported_status.get(
+                IPSEC_CONNS, {}).items():
+            if conn_status.get('updated_pending_status'):
+                cleared_conn_ids.add(conn_id)
+                if conn_id in process.connection_status:
+                    process.connection_status[conn_id][
+                        'updated_pending_status'] = False
+        if cleared_conn_ids and hasattr(process, 'clear_pending_connections'):
+            process.clear_pending_connections(cleared_conn_ids)
 
     def _capture_process_status(self, process):
         """Capture a consistent snapshot of the process status.
@@ -700,33 +723,22 @@ class IPsecDriver(device_drivers.DeviceDriver, metaclass=abc.ABCMeta):
             'connection_status': copy.deepcopy(process.connection_status),
         }
 
-    def _copy_process_status(self, process, force_pending_update=False,
-                             current_status=None):
+    def _copy_process_status(self, process, current_status=None):
         # NOTE(lajoskatona): The server only moves a VPNService
         # (or IPsec site connection) out of a PENDING_* status when the
         # agent reports with 'updated_pending_status' set to True (see
-        # VPNPluginRpcDbMixin.update_status_by_agent). The process-level
-        # 'updated_pending_status' flag is set in Process.update() but is
-        # reset after every report_status() call, including the periodic
-        # one. When the periodic report_status() fires before the pending
-        # transition has been acknowledged, the flag is lost and the
-        # resource stays stuck in PENDING_CREATE forever. To avoid this
-        # race, force the pending status update whenever this is the first
-        # time we report the process to the server (previous cached status
-        # is None).
+        # VPNPluginRpcDbMixin.update_status_by_agent). The flag is set in
+        # Process.update() when the status received from the server is
+        # PENDING_*, and it is cleared by report_status() once the update
+        # has been accepted. See report_status() for details.
         if current_status is None:
             current_status = self._capture_process_status(process)
-        updated_pending_status = (
-            process.updated_pending_status or force_pending_update)
-        connection_status = copy.deepcopy(current_status['connection_status'])
-        if force_pending_update:
-            for conn in connection_status.values():
-                conn['updated_pending_status'] = True
         return {
             'id': process.vpnservice['id'],
             'status': current_status['status'],
-            'updated_pending_status': updated_pending_status,
-            'ipsec_site_connections': connection_status
+            'updated_pending_status': process.updated_pending_status,
+            'ipsec_site_connections': copy.deepcopy(
+                current_status['connection_status'])
         }
 
     def update_downed_connections(self, process_id, new_status):
@@ -751,8 +763,10 @@ class IPsecDriver(device_drivers.DeviceDriver, metaclass=abc.ABCMeta):
             return True
 
     @log_helpers.log_method_call
+    @lockutils.synchronized('vpn-agent', 'neutron-')
     def report_status(self, context):
         status_changed_vpn_services = []
+        reported_processes = []
         for process_id, process in list(self.processes.items()):
             # NOTE(mnaser): It's not necessary to check status for processes
             #               of a backup L3 agent
@@ -778,34 +792,30 @@ class IPsecDriver(device_drivers.DeviceDriver, metaclass=abc.ABCMeta):
             current_status = self._capture_process_status(process)
             if self.is_status_updated(process, previous_status,
                                       current_status=current_status):
-                # NOTE(lajoskatona): If we have never reported this process
-                # to the server (previous cached status is None),
-                # the corresponding resources may still be in a PENDING_*
-                # status on the server side. Force the pending status update
-                # so the server always transitions them out of PENDING_CREATE,
-                # even if the process-level updated_pending_status flag was
-                # already reset by a competing (e.g. periodic) report_status()
-                # call.
-                force_pending_update = previous_status['status'] is None
                 new_status = self._copy_process_status(
-                    process, force_pending_update=force_pending_update,
-                    current_status=current_status)
+                    process, current_status=current_status)
                 self.update_downed_connections(process.id, new_status)
                 status_changed_vpn_services.append(new_status)
+                reported_processes.append((process, new_status))
                 self.process_status_cache[process.id] = (
                     self._copy_process_status(
                         process, current_status=current_status))
-                # We need unset updated_pending status after it
-                # is reported to the server side
-                self.unset_updated_pending_status(process)
 
         if status_changed_vpn_services:
             self.agent_rpc.update_status(
                 context,
                 status_changed_vpn_services)
+            # NOTE(lajoskatona): The server only leaves a PENDING_* status
+            # when the report carries 'updated_pending_status', so the flag
+            # set by Process.update() must be kept until the report has been
+            # accepted. Clearing it here, after the RPC returns, instead of
+            # before it is sent, stops the periodic report from consuming the
+            # flag while the transition is still unacknowledged and leaving
+            # the resource stuck in PENDING_CREATE.
+            for process, reported_status in reported_processes:
+                self.unset_updated_pending_status(process, reported_status)
 
     @log_helpers.log_method_call
-    @lockutils.synchronized('vpn-agent', 'neutron-')
     def sync(self, context, router_information: ty.List):
         """Sync status with server side.
 
@@ -822,27 +832,29 @@ class IPsecDriver(device_drivers.DeviceDriver, metaclass=abc.ABCMeta):
         In order to handle these failure cases,
         This driver takes simple sync strategies.
         """
-        vpnservices = self.agent_rpc.get_vpn_services_on_host(
-            context, self.host)
-        router_ids = [vpnservice['router_id'] for vpnservice in vpnservices]
-        sync_router_ids = []
+        with lockutils.lock('vpn-agent', 'neutron-'):
+            vpnservices = self.agent_rpc.get_vpn_services_on_host(
+                context, self.host)
+            router_ids = [
+                vpnservice['router_id'] for vpnservice in vpnservices]
+            sync_router_ids = []
 
-        for ri in router_information:
-            # Update our router_info with the updated one
-            router_id = None
-            if isinstance(ri, RouterInfo):
-                if ri.router_id:
-                    router_id = ri.router_id
-                    self.routers[router_id] = ri
-            elif isinstance(ri, dict):
-                router_id = ri.get("id")
+            for ri in router_information:
+                # Update our router_info with the updated one
+                router_id = None
+                if isinstance(ri, RouterInfo):
+                    if ri.router_id:
+                        router_id = ri.router_id
+                        self.routers[router_id] = ri
+                elif isinstance(ri, dict):
+                    router_id = ri.get("id")
 
-            if router_id:
-                sync_router_ids.append(router_id)
+                if router_id:
+                    sync_router_ids.append(router_id)
 
-        self._sync_vpn_processes(vpnservices, sync_router_ids)
-        self._delete_vpn_processes(sync_router_ids, router_ids)
-        self._cleanup_stale_vpn_processes(router_ids)
+            self._sync_vpn_processes(vpnservices, sync_router_ids)
+            self._delete_vpn_processes(sync_router_ids, router_ids)
+            self._cleanup_stale_vpn_processes(router_ids)
 
         self.report_status(context)
 

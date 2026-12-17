@@ -367,3 +367,64 @@ class TestSwanctlDriver(test_ipsec.IPsecStrongswanDeviceDriverLegacy):
             SWANCTL_NOT_RUNNING_STATUS,
             SWANCTL_INSTALLED_STATUS,
             SWANCTL_CONNECTING_STATUS)
+
+    def test_report_status_preserves_pending_connection_flag(self):
+        """Pending connection flag must survive Swanctl status refresh."""
+        vpnservice = copy.deepcopy(self.vpnservice)
+        vpnservice['status'] = constants.PENDING_CREATE
+        for conn in vpnservice['ipsec_site_connections']:
+            conn['status'] = constants.PENDING_CREATE
+        router_id = self.router_info.router_id
+        process = self.driver.ensure_process(router_id, vpnservice)
+        self._execute.return_value = SWANCTL_INSTALLED_STATUS
+        with mock.patch.object(process, 'enable'):
+            process.update()
+
+        self.driver.report_status(mock.Mock(is_admin=True))
+
+        self.driver.agent_rpc.update_status.assert_called_once()
+        reported = self.driver.agent_rpc.update_status.call_args[0][1]
+        self.assertTrue(reported[0]['updated_pending_status'])
+        conn = reported[0]['ipsec_site_connections'][FAKE_CONN2_ID]
+        self.assertEqual(constants.ACTIVE, conn['status'])
+        self.assertTrue(conn['updated_pending_status'])
+        self.assertFalse(process.updated_pending_status)
+        self.assertFalse(
+            process.connection_status[FAKE_CONN2_ID]['updated_pending_status'])
+        self.assertNotIn(FAKE_CONN2_ID, process._pending_connections)
+
+    def test_report_status_preserves_pending_connection_until_sa_established(
+            self):
+        """Pending connection flag must survive until SA is reported."""
+        vpnservice = copy.deepcopy(self.vpnservice)
+        vpnservice['status'] = constants.PENDING_CREATE
+        for conn in vpnservice['ipsec_site_connections']:
+            conn['status'] = constants.PENDING_CREATE
+        router_id = self.router_info.router_id
+        process = self.driver.ensure_process(router_id, vpnservice)
+        self._execute.return_value = SWANCTL_EMPTY_STATUS
+        with mock.patch.object(process, 'enable'):
+            process.update()
+
+        context = mock.Mock(is_admin=True)
+        self.driver.report_status(context)
+
+        self.driver.agent_rpc.update_status.assert_called_once()
+        reported = self.driver.agent_rpc.update_status.call_args[0][1]
+        self.assertTrue(reported[0]['updated_pending_status'])
+        self.assertEqual({}, reported[0]['ipsec_site_connections'])
+        self.assertFalse(process.updated_pending_status)
+        self.assertIn(FAKE_CONN2_ID, process._pending_connections)
+
+        self.driver.agent_rpc.update_status.reset_mock()
+        self._execute.return_value = SWANCTL_INSTALLED_STATUS
+        self.driver.report_status(context)
+
+        self.driver.agent_rpc.update_status.assert_called_once()
+        reported = self.driver.agent_rpc.update_status.call_args[0][1]
+        conn = reported[0]['ipsec_site_connections'][FAKE_CONN2_ID]
+        self.assertEqual(constants.ACTIVE, conn['status'])
+        self.assertTrue(conn['updated_pending_status'])
+        self.assertFalse(
+            process.connection_status[FAKE_CONN2_ID]['updated_pending_status'])
+        self.assertNotIn(FAKE_CONN2_ID, process._pending_connections)
