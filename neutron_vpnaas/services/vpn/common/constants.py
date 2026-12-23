@@ -36,3 +36,8 @@ AGENT_TYPE_VPN = "VPN Agent"
 OVN_AGENT_VPN_SB_CFG_KEY = 'neutron:ovn-vpnagent-sb-cfg'
 OVN_AGENT_VPN_DESC_KEY = 'neutron:description-vpnagent'
 OVN_AGENT_VPN_ID_KEY = 'neutron:ovn-vpnagent-id'
+OVN_AGENT_VPN_KEYS = (
+    OVN_AGENT_VPN_ID_KEY,
+    OVN_AGENT_VPN_SB_CFG_KEY,
+    OVN_AGENT_VPN_DESC_KEY,
+)

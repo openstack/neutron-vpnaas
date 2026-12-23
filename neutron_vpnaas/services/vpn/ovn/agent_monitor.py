@@ -25,6 +25,7 @@ from neutron_vpnaas.services.vpn.common import constants
 class OVNVPNAgent(neutron_agent.NeutronAgent):
     agent_type = constants.AGENT_TYPE_VPN
     binary = "neutron-ovn-vpn-agent"
+    chassis_private_keys = constants.OVN_AGENT_VPN_KEYS
 
     @property
     def nb_cfg(self):
